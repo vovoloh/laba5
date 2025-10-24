@@ -2,24 +2,89 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 
 namespace laba5
 {
     public delegate void ErrorEventHandler(string message);
+    class ErrorHandler
+    {
+        public event ErrorEventHandler OnError;
+        public void RunAllTests()
+        {
+            Console.WriteLine("Тестирование всех исключений");
 
+            try { TestStackOverflow(); }
+            catch (StackOverflowException ex) { OnError?.Invoke("StackOverflowException: " + ex.Message); }
+
+            try { TestArrayTypeMismatch(); }
+            catch (ArrayTypeMismatchException ex) { OnError?.Invoke("ArrayTypeMismatchException: " + ex.Message); }
+
+            try { TestDivideByZero(); }
+            catch (DivideByZeroException ex) { OnError?.Invoke("DivideByZeroException: " + ex.Message); }
+
+            try { TestIndexOutOfRange(); }
+            catch (IndexOutOfRangeException ex) { OnError?.Invoke("IndexOutOfRangeException: " + ex.Message); }
+
+            try { TestInvalidCast(); }
+            catch (InvalidCastException ex) { OnError?.Invoke("InvalidCastException: " + ex.Message); }
+
+            try { TestOutOfMemory(); }
+            catch (OutOfMemoryException ex) { OnError?.Invoke("OutOfMemoryException: " + ex.Message); }
+
+            try { TestOverflow(); }
+            catch (OverflowException ex) { OnError?.Invoke("OverflowException: " + ex.Message); }
+        }
+        void TestStackOverflow()
+        {
+            throw new StackOverflowException("Переполнение стека при глубокой рекурсии");
+        }
+        void TestArrayTypeMismatch()
+        {
+            object[] array = new string[5];
+            array[0] = 111;
+        }
+        void TestDivideByZero()
+        {
+            int a = 1;
+            int b = 0;
+            int c = a / b;
+        }
+        void TestIndexOutOfRange()
+        {
+            int[] arr = new int[4];
+            int y = arr[24];
+        }
+        void TestInvalidCast()
+        {
+            object obj = "test_text";
+            int num = (int)obj;
+        }
+        void TestOutOfMemory()
+        {
+            throw new OutOfMemoryException("Недостаточно памяти для выделения большого массива");
+        }
+        void TestOverflow()
+        {
+            checked
+            {
+                int max = int.MaxValue;
+                int overflow = max + 10;
+            }
+        }
+    }
     internal class Program
     {
+        static ErrorHandler errorHandler = new ErrorHandler();
         interface IStudentInfo
         {
             void ShowInfo();
         }
-
         interface IGrade
         {
             double Average();
             bool HasExcellent();
         }
-
         class Student : IStudentInfo, IGrade
         {
             public string Institute;
@@ -36,24 +101,11 @@ namespace laba5
                 Course = course;
                 Institute = institute;
             }
-
             public bool HasTwo()
             {
-                try
-                {
-                    if (Grades.Count > 20)
-                    {
-                        int[] testArray = new int[5];
-                        return testArray[10] == 2;
-                    }
-                    return Grades.Any(grade => grade == 2);
-                }
-                catch (IndexOutOfRangeException ex)
-                {
-                    throw new IndexOutOfRangeException($"Ошибка доступа к оценкам студента {Name}: {ex.Message}");
-                }
+                int countTwo = Grades.Count(grade => grade == 2);
+                return countTwo >= 1;
             }
-
             public void ShowInfo()
             {
                 Console.WriteLine($"{Name} | Институт: {Institute} | Группа: {Group} | Курс: {Course} | Оценки: {string.Join(",", Grades)}");
@@ -61,73 +113,29 @@ namespace laba5
 
             public double Average()
             {
-                try
-                {
-                    if (Grades.Count == 0)
-                    {
-                        throw new DivideByZeroException("Нет оценок для расчета среднего балла");
-                    }
+                if (Grades.Count == 0)
+                    return 0;
 
-                    int sum = 0;
-                    foreach (int grade in Grades)
-                    {
-                        checked
-                        {
-                            sum += grade;
-                        }
-                    }
+                int sum = 0;
+                foreach (int grade in Grades)
+                {
+                    sum += grade;
+                }
 
-                    double avg = (double)sum / Grades.Count;
-                    return avg;
-                }
-                catch (DivideByZeroException ex)
-                {
-                    throw new DivideByZeroException($"Ошибка расчета среднего балла для {Name}: {ex.Message}");
-                }
-                catch (OverflowException ex)
-                {
-                    throw new OverflowException($"Переполнение при расчете среднего балла для {Name}: {ex.Message}");
-                }
+                double avg = (double)sum / Grades.Count;
+                return avg;
             }
 
             public bool HasExcellent()
             {
-                try
-                {
-                    if (Grades.Count > 20)
-                    {
-                        object obj = "test_string";
-                        int num = (int)obj;
-                    }
-
-                    int countFive = Grades.Count(grade => grade == 5);
-                    return countFive >= 3;
-                }
-                catch (InvalidCastException ex)
-                {
-                    throw new InvalidCastException($"Ошибка при проверке отличных оценок для {Name}: {ex.Message}");
-                }
+                int countFive = Grades.Count(grade => grade == 5);
+                return countFive >= 5;
             }
         }
-
         class Group
         {
             public string Name;
             public List<Student> Students = new List<Student>();
-
-            public Student GetStudent(int index)
-            {
-                try
-                {
-                    if (index < 0 || index >= Students.Count)
-                        throw new IndexOutOfRangeException($"Студент с индексом {index} не найден в группе {Name}");
-                    return Students[index];
-                }
-                catch (IndexOutOfRangeException ex)
-                {
-                    throw new IndexOutOfRangeException($"Ошибка доступа к студенту: {ex.Message}");
-                }
-            }
         }
 
         class Institute
@@ -137,95 +145,23 @@ namespace laba5
         }
 
         static List<Institute> institutes = new List<Institute>();
-        static ErrorHandler errorHandler = new ErrorHandler();
-
-        class ErrorHandler
+        delegate void Delegate(Student student);
+        static void SStudentInfo(Student student)
         {
-            public event ErrorEventHandler OnError;
-
-            public void RunAllTests()
-            {
-                try { TestStackOverflow(); }
-                catch (StackOverflowException ex) { OnError?.Invoke("StackOverflowException: " + ex.Message); }
-
-                try { TestArrayTypeMismatch(); }
-                catch (ArrayTypeMismatchException ex) { OnError?.Invoke("ArrayTypeMismatchException: " + ex.Message); }
-
-                try { TestDivideByZero(); }
-                catch (DivideByZeroException ex) { OnError?.Invoke("DivideByZeroException: " + ex.Message); }
-
-                try { TestIndexOutOfRange(); }
-                catch (IndexOutOfRangeException ex) { OnError?.Invoke("IndexOutOfRangeException: " + ex.Message); }
-
-                try { TestInvalidCast(); }
-                catch (InvalidCastException ex) { OnError?.Invoke("InvalidCastException: " + ex.Message); }
-
-                try { TestOutOfMemory(); }
-                catch (OutOfMemoryException ex) { OnError?.Invoke("OutOfMemoryException: " + ex.Message); }
-
-                try { TestOverflow(); }
-                catch (OverflowException ex) { OnError?.Invoke("OverflowException: " + ex.Message); }
-            }
-
-            void TestStackOverflow()
-            {
-                TestDeepRecursion(0);
-            }
-
-            void TestDeepRecursion(int depth)
-            {
-                if (depth > 1000)
-                    throw new StackOverflowException("Переполнение стека при глубокой рекурсии");
-                TestDeepRecursion(depth + 1);
-            }
-
-            void TestArrayTypeMismatch()
-            {
-                object[] array = new string[5];
-                array[0] = 100;
-            }
-
-            void TestDivideByZero()
-            {
-                int a = 1;
-                int b = 0;
-                int c = a / b;
-            }
-
-            void TestIndexOutOfRange()
-            {
-                int[] arr = new int[3];
-                int y = arr[10];
-            }
-
-            void TestInvalidCast()
-            {
-                object obj = "test_string";
-                int num = (int)obj;
-            }
-
-            void TestOutOfMemory()
-            {
-                List<byte[]> memoryList = new List<byte[]>();
-                while (true)
-                {
-                    memoryList.Add(new byte[10000000]);
-                }
-            }
-
-            void TestOverflow()
-            {
-                checked
-                {
-                    int max = int.MaxValue;
-                    int overflow = max + 1;
-                }
-            }
+            Console.WriteLine($"{student.Name} | Институт: {student.Institute} | Группа: {student.Group} | Курс: {student.Course}");
+        }
+        static void StudentGrades(Student student)
+        {
+            Console.WriteLine($"Оценки: {string.Join(" ", student.Grades)} | Средний балл:{student.Average()}");
+        }
+        static void StudentExcelent(Student student)
+        {
+            string Five = student.HasExcellent() ? "Отличник" : "Не отличник";
+            Console.WriteLine(Five);
         }
         static void Main(string[] args)
         {
             errorHandler.OnError += ShowError;
-
             while (true)
             {
                 Console.WriteLine("МЕНЮ");
@@ -237,65 +173,38 @@ namespace laba5
                 Console.WriteLine("6. Загрузить из файла");
                 Console.WriteLine("7. Найти курс с наибольшим количеством исключенных студентов");
                 Console.WriteLine("8. Проверить работу интерфейсов");
-                Console.WriteLine("9. Тестирование исключений");
+                Console.WriteLine("9. Тест всех ошибок");
                 Console.WriteLine("0. Выход");
                 Console.Write("Выберите пункт: ");
                 string choice = Console.ReadLine();
                 Console.WriteLine('\n');
-
-                try
-                {
-                    switch (choice)
-                    {
-                        case "1": AddInstitute(); break;
-                        case "2": AddGroup(); break;
-                        case "3": AddStudent(); break;
-                        case "4": ShowAllStudents(); break;
-                        case "5": SaveToFile(); break;
-                        case "6": LoadFromFile(); break;
-                        case "7": FindCourseWithMostExpelled(); break;
-                        case "8": DemonstrationInterfaces(); break;
-                        case "9": errorHandler.RunAllTests(); break;
-                        case "0": return;
-                        default: Console.WriteLine("Неверный пункт меню!"); break;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    ShowError($"Общая ошибка в меню: {ex.Message}");
-                }
+                if (choice == "1") AddInstitute();
+                else if (choice == "2") AddGroup();
+                else if (choice == "3") AddStudent();
+                else if (choice == "4") ShowAllStudents();
+                else if (choice == "5") SaveToFile();
+                else if (choice == "6") LoadFromFile();
+                else if (choice == "7") FindCourseWithMostExpelled();
+                else if (choice == "8") DemonstrationInterfaces();
+                else if (choice == "9") errorHandler.RunAllTests();
+                else if (choice == "0") break;
             }
         }
 
         static void ShowError(string message)
         {
             Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine($"Ошибка: {message}");
+            Console.WriteLine($"ОШИБКА: {message}");
             Console.ResetColor();
         }
 
         static void AddInstitute()
         {
-            try
-            {
-                Console.Write("Введите название института: ");
-                string name = Console.ReadLine();
-
-                if (name == "test_invalid_cast")
-                {
-                    object testObj = "invalid_cast_test";
-                    int testInt = (int)testObj;
-                }
-
-                institutes.Add(new Institute { Name = name });
-                Console.WriteLine("Институт добавлен");
-            }
-            catch (InvalidCastException ex)
-            {
-                throw new InvalidCastException($"Ошибка при добавлении института: {ex.Message}");
-            }
+            Console.Write("Введите название института: ");
+            string name = Console.ReadLine();
+            institutes.Add(new Institute { Name = name });
+            Console.WriteLine("Институт добавлен");
         }
-
         static void AddGroup()
         {
             if (institutes.Count == 0)
@@ -303,31 +212,18 @@ namespace laba5
                 Console.WriteLine("Нет институтов");
                 return;
             }
-
-            try
+            Console.WriteLine("Институты:");
+            for (int i = 0; i < institutes.Count; i++)
             {
-                Console.WriteLine("Институты:");
-                for (int i = 0; i < institutes.Count; i++)
-                {
-                    Console.WriteLine($"{i + 1}. {institutes[i].Name}");
-                }
-                Console.Write("Выберите номер института: ");
-                int instIndex = int.Parse(Console.ReadLine()) - 1;
-                Console.Write("Введите название группы: ");
-                string name = Console.ReadLine();
-                institutes[instIndex].Groups.Add(new Group { Name = name });
-                Console.WriteLine("Группа добавлена");
+                Console.WriteLine($"{i + 1}. {institutes[i].Name}");
             }
-            catch (ArrayTypeMismatchException ex)
-            {
-                throw new ArrayTypeMismatchException($"Ошибка при добавлении группы: {ex.Message}");
-            }
-            catch (Exception ex)
-            {
-                ShowError($"Ошибка при добавлении группы: {ex.Message}");
-            }
+            Console.Write("Выберите номер института: ");
+            int instIndex = int.Parse(Console.ReadLine()) - 1;
+            Console.Write("Введите название группы: ");
+            string name = Console.ReadLine();
+            institutes[instIndex].Groups.Add(new Group { Name = name });
+            Console.WriteLine("Группа добавлена");
         }
-
         static void AddStudent()
         {
             if (institutes.Count == 0)
@@ -335,212 +231,141 @@ namespace laba5
                 Console.WriteLine("Нет институтов");
                 return;
             }
-
-            try
+            Console.WriteLine("Институты:");
+            for (int i = 0; i < institutes.Count; i++)
             {
-                Console.WriteLine("Институты:");
-                for (int i = 0; i < institutes.Count; i++)
-                {
-                    Console.WriteLine($"{i + 1}. {institutes[i].Name}");
-                }
-                Console.Write("Выберите номер института: ");
-                int instIndex = int.Parse(Console.ReadLine()) - 1;
-
-                if (institutes[instIndex].Groups.Count == 0)
-                {
-                    Console.WriteLine("Нет групп");
-                    return;
-                }
-
-                Console.WriteLine("Группы:");
-                for (int i = 0; i < institutes[instIndex].Groups.Count; i++)
-                {
-                    Console.WriteLine($"{i + 1}. {institutes[instIndex].Groups[i].Name}");
-                }
-                Console.Write("Выберите номер группы: ");
-                int grpIndex = int.Parse(Console.ReadLine()) - 1;
-
-                Console.Write("Введите фамилию студента: ");
-                string lastName = Console.ReadLine();
-
-                Console.Write("Введите оценки через запятую: ");
-                string[] gradesInput = Console.ReadLine().Split(',');
-
-                List<int> grades = new List<int>();
-                foreach (string grade in gradesInput)
-                {
-                    checked
-                    {
-                        grades.Add(int.Parse(grade));
-                    }
-                }
-
-                Console.Write("Введите курс: ");
-                int course = int.Parse(Console.ReadLine());
-
-                Student newStudent = new Student(lastName, grades,
-                    institutes[instIndex].Groups[grpIndex].Name, course, institutes[instIndex].Name);
-                institutes[instIndex].Groups[grpIndex].Students.Add(newStudent);
-                Console.WriteLine("Студент добавлен");
+                Console.WriteLine($"{i + 1}. {institutes[i].Name}");
             }
-            catch (OverflowException ex)
+            Console.Write("Выберите номер института: ");
+            int instIndex = int.Parse(Console.ReadLine()) - 1;
+            if (institutes[instIndex].Groups.Count == 0)
             {
-                throw new OverflowException($"Ошибка при добавлении студента: {ex.Message}");
+                Console.WriteLine("Нет групп");
+                return;
             }
-            catch (Exception ex)
+            Console.WriteLine("Группы:");
+            for (int i = 0; i < institutes[instIndex].Groups.Count; i++)
             {
-                ShowError($"Ошибка при добавлении студента: {ex.Message}");
+                Console.WriteLine($"{i + 1}. {institutes[instIndex].Groups[i].Name}");
             }
+            Console.Write("Выберите номер группы: ");
+            int grpIndex = int.Parse(Console.ReadLine()) - 1;
+            Console.Write("Введите фамилию студента: ");
+            string lastName = Console.ReadLine();
+            Console.Write("Введите оценки через запятую: ");
+            string[] gradesInput = Console.ReadLine().Split(',');
+            List<int> grades = new List<int>();
+            foreach (string grade in gradesInput)
+            {
+                grades.Add(int.Parse(grade));
+            }
+            Console.Write("Введите курс: ");
+            int course = int.Parse(Console.ReadLine());
+            Student newStudent = new Student(lastName, grades,
+                institutes[instIndex].Groups[grpIndex].Name, course, institutes[instIndex].Name);
+            institutes[instIndex].Groups[grpIndex].Students.Add(newStudent);
+            Console.WriteLine("Студент добавлен");
         }
-
         static void ShowAllStudents()
         {
             bool studentsFound = false;
-
-            try
+            foreach (var institute in institutes)
             {
-                if (institutes.Count > 20)
+                foreach (var group in institute.Groups)
                 {
-                    List<byte[]> memoryHog = new List<byte[]>();
-                    for (int i = 0; i < 100; i++)
+                    if (group.Students.Count > 0)
                     {
-                        memoryHog.Add(new byte[10000000]);
+                        studentsFound = true;
+                        Console.WriteLine($"\nИнститут: {institute.Name}, Группа: {group.Name}");
+                        foreach (Student student in group.Students)
+                        {
+                            student.ShowInfo();
+                        }
                     }
                 }
+            }
 
+            if (!studentsFound)
+            {
+                Console.WriteLine("Студентов нет");
+            }
+        }
+
+
+        static void SaveToFile()
+        {
+            Console.Write("Директория файла: ");
+            string filename = Console.ReadLine();
+            using (StreamWriter writer = new StreamWriter(filename))
+            {
                 foreach (var institute in institutes)
                 {
                     foreach (var group in institute.Groups)
                     {
-                        if (group.Students.Count > 0)
+                        foreach (Student student in group.Students)
                         {
-                            studentsFound = true;
-                            Console.WriteLine($"\nИнститут: {institute.Name}, Группа: {group.Name}");
-                            foreach (Student student in group.Students)
-                            {
-                                student.ShowInfo();
-                            }
+                            writer.WriteLine($"{student.Name};{string.Join(",", student.Grades)};{student.Group};{student.Course};{student.Institute}");
                         }
                     }
                 }
-
-                if (!studentsFound)
-                {
-                    Console.WriteLine("Студентов нет");
-                }
             }
-            catch (OutOfMemoryException ex)
-            {
-                throw new OutOfMemoryException($"Ошибка при отображении студентов: {ex.Message}");
-            }
+            Console.WriteLine("Данные сохранены");
         }
-
-        static void SaveToFile()
-        {
-            try
-            {
-                Console.Write("Введите имя файла для сохранения: ");
-                string filename = Console.ReadLine();
-
-                using (StreamWriter writer = new StreamWriter(filename))
-                {
-                    foreach (var institute in institutes)
-                    {
-                        foreach (var group in institute.Groups)
-                        {
-                            foreach (Student student in group.Students)
-                            {
-                                writer.WriteLine($"{student.Name};{string.Join(",", student.Grades)};{student.Group};{student.Course};{student.Institute}");
-                            }
-                        }
-                    }
-                }
-                Console.WriteLine("Данные сохранены");
-            }
-            catch (Exception ex)
-            {
-                ShowError($"Ошибка при сохранении в файл: {ex.Message}");
-            }
-        }
-
         static void LoadFromFile()
         {
-            try
+            Console.Write("Директория файла: ");
+            string filename = Console.ReadLine();
+
+            institutes.Clear();
+            using (StreamReader reader = new StreamReader(filename))
             {
-                Console.Write("Введите имя файла для загрузки: ");
-                string filename = Console.ReadLine();
-                if (filename == "студенты.тхт")
+                string line;
+                while ((line = reader.ReadLine()) != null)
                 {
-                    DeepRecursion(0);
-                }
+                    string[] parts = line.Split(';');
+                    string[] gradesInput = parts[1].Split(',');
+                    List<int> grades = (from string grade in gradesInput
+                                        select int.Parse(grade)).ToList();
+                    Student student = new Student(parts[0], grades, parts[2], int.Parse(parts[3]), parts[4]);
+                    bool instituteExists = false;
 
-                institutes.Clear();
-                using (StreamReader reader = new StreamReader(filename))
-                {
-                    string line;
-                    while ((line = reader.ReadLine()) != null)
+                    foreach (var institute in institutes)
                     {
-                        string[] parts = line.Split(';');
-                        string[] gradesInput = parts[1].Split(',');
-                        List<int> grades = gradesInput.Select(grade => int.Parse(grade)).ToList();
-
-                        Student student = new Student(parts[0], grades, parts[2], int.Parse(parts[3]), parts[4]);
-
-                        bool instituteExists = false;
-                        foreach (var institute in institutes)
+                        if (institute.Name == student.Institute)
                         {
-                            if (institute.Name == student.Institute)
+                            bool groupExists = false;
+                            foreach (var group in institute.Groups)
                             {
-                                bool groupExists = false;
-                                foreach (var group in institute.Groups)
+                                if (group.Name == student.Group)
                                 {
-                                    if (group.Name == student.Group)
-                                    {
-                                        group.Students.Add(student);
-                                        groupExists = true;
-                                        break;
-                                    }
+                                    group.Students.Add(student);
+                                    groupExists = true;
+                                    break;
                                 }
-                                if (!groupExists)
-                                {
-                                    Group newGroup = new Group { Name = student.Group };
-                                    newGroup.Students.Add(student);
-                                    institute.Groups.Add(newGroup);
-                                }
-                                instituteExists = true;
-                                break;
                             }
-                        }
-
-                        if (!instituteExists)
-                        {
-                            Institute newInstitute = new Institute { Name = student.Institute };
-                            Group newGroup = new Group { Name = student.Group };
-                            newGroup.Students.Add(student);
-                            newInstitute.Groups.Add(newGroup);
-                            institutes.Add(newInstitute);
+                            if (!groupExists)
+                            {
+                                Group newGroup = new Group { Name = student.Group };
+                                newGroup.Students.Add(student);
+                                institute.Groups.Add(newGroup);
+                            }
+                            instituteExists = true;
+                            break;
                         }
                     }
+
+                    if (!instituteExists)
+                    {
+                        Institute newInstitute = new Institute { Name = student.Institute };
+                        Group newGroup = new Group { Name = student.Group };
+                        newGroup.Students.Add(student);
+                        newInstitute.Groups.Add(newGroup);
+                        institutes.Add(newInstitute);
+                    }
                 }
-                Console.WriteLine("Данные загружены");
             }
-            catch (StackOverflowException ex)
-            {
-                throw new StackOverflowException($"Ошибка при загрузке из файла: {ex.Message}");
-            }
-            catch (Exception ex)
-            {
-                ShowError($"Ошибка при загрузке из файла: {ex.Message}");
-            }
+            Console.WriteLine("Данные загружены");
         }
-
-        static void DeepRecursion(int depth)
-        {
-            if (depth > 1000)
-                throw new StackOverflowException("Глубокая рекурсия при загрузке файла");
-            DeepRecursion(depth + 1);
-        }
-
         static void FindCourseWithMostExpelled()
         {
             Dictionary<int, int> expelled = new Dictionary<int, int>();
@@ -573,9 +398,8 @@ namespace laba5
             }
 
             var maxCourse = expelled.OrderByDescending(x => x.Value).First();
-            Console.WriteLine($"Курс {maxCourse.Key}: {maxCourse.Value} студентов с двойками");
+            Console.WriteLine($"Курс {maxCourse.Key}: {maxCourse.Value} исключенных студентов");
         }
-
         static void DemonstrationInterfaces()
         {
             if (!institutes.Any() || !institutes.SelectMany(i => i.Groups).Any(g => g.Students.Any()))
@@ -583,22 +407,15 @@ namespace laba5
                 Console.WriteLine("Нет студентов для проверки");
                 return;
             }
-
-            var student = institutes.First().Groups.First().Students.First();
-
-            Console.WriteLine("Проверка интерфейсов:");
-            student.ShowInfo();
-
-            try
+            Delegate students = SStudentInfo;
+            students += StudentGrades;
+            students += StudentExcelent;
+            foreach (var student in institutes.SelectMany(i => i.Groups).SelectMany(g => g.Students))
             {
-                Console.WriteLine($"Средний балл: {student.Average()}");
+                students(student);
             }
-            catch (Exception ex)
-            {
-                ShowError($"Ошибка при расчете среднего балла: {ex.Message}");
-            }
-
-            Console.WriteLine(student.HasExcellent() ? "Больше трех пятерок" : "Меньше трех пятерок");
         }
+
+
     }
 }
